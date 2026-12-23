@@ -22,7 +22,10 @@ $backupPath = "$tmpPath.backup"
 New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
 
 if ((Test-Path -LiteralPath $modelPath) -and -not $Force) {
-  & (Join-Path $PSScriptRoot 'verify-object-detection-model.ps1')
+  if ((Get-Item -LiteralPath $modelPath).Length -ne $expectedModelSize -or
+      (Get-FileHash -LiteralPath $modelPath -Algorithm SHA256).Hash -cne $expectedModelSha256) {
+    throw "Existing NanoDet model differs from the pinned artifact: $modelPath"
+  }
   exit 0
 }
 

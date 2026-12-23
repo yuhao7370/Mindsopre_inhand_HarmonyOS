@@ -1,48 +1,39 @@
 $ErrorActionPreference = 'Stop'
 
 $guard = Join-Path $PSScriptRoot 'verify-ai-runtime-haps.ps1'
-$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) "verify-ai-runtime-haps-$([guid]::NewGuid())"
+$tempRoot = Join-Path ([IO.Path]::GetTempPath()) ("hap-" + [guid]::NewGuid().ToString('N'))
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function New-HapFixture([string]$Path, [hashtable]$Files) {
-  $staging = Join-Path $tempRoot ([guid]::NewGuid().ToString())
-  New-Item -ItemType Directory -Path $staging | Out-Null
-  foreach ($entry in $Files.Keys) {
-    $file = Join-Path $staging ($entry.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
-    New-Item -ItemType Directory -Path (Split-Path -Parent $file) -Force | Out-Null
-    Set-Content -LiteralPath $file -Value $Files[$entry] -NoNewline -Encoding utf8
+  $archive = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Create)
+  try {
+    foreach ($entry in $Files.Keys) {
+      $stream = $archive.CreateEntry($entry).Open()
+      try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes([string]$Files[$entry])
+        $stream.Write($bytes, 0, $bytes.Length)
+      } finally {
+        $stream.Dispose()
+      }
+    }
+  } finally {
+    $archive.Dispose()
   }
-  $zip = "$Path.zip"
-  Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $zip
-  Move-Item -LiteralPath $zip -Destination $Path
 }
 
 function Add-DuplicateHapEntry([string]$Path, [string]$Entry, [string]$Content) {
-  Add-Type -AssemblyName System.IO.Compression
-  Add-Type -AssemblyName System.IO.Compression.FileSystem
-  $fileStream = [System.IO.File]::Open(
-    $Path,
-    [System.IO.FileMode]::Open,
-    [System.IO.FileAccess]::ReadWrite,
-    [System.IO.FileShare]::None
-  )
-  $archive = $null
+  $archive = [IO.Compression.ZipFile]::Open($Path, [IO.Compression.ZipArchiveMode]::Update)
   try {
-    $archive = New-Object System.IO.Compression.ZipArchive(
-      $fileStream,
-      [System.IO.Compression.ZipArchiveMode]::Update,
-      $false
-    )
-    $duplicate = $archive.CreateEntry($Entry.Replace('/', '\'))
-    $entryStream = $duplicate.Open()
+    $stream = $archive.CreateEntry($Entry.Replace('/', '\')).Open()
     try {
-      $bytes = [System.Text.Encoding]::UTF8.GetBytes($Content)
-      $entryStream.Write($bytes, 0, $bytes.Length)
+      $bytes = [Text.Encoding]::UTF8.GetBytes($Content)
+      $stream.Write($bytes, 0, $bytes.Length)
     } finally {
-      $entryStream.Dispose()
+      $stream.Dispose()
     }
   } finally {
-    if ($null -ne $archive) { $archive.Dispose() }
-    $fileStream.Dispose()
+    $archive.Dispose()
   }
 }
 
@@ -67,7 +58,7 @@ function Write-ExpectedFiles([string]$Root, [hashtable]$Files, [string]$Prefix) 
     $relativePath = $entry.Substring($Prefix.Length)
     $file = Join-Path $Root ($relativePath.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
     New-Item -ItemType Directory -Path (Split-Path -Parent $file) -Force | Out-Null
-    Set-Content -LiteralPath $file -Value $Files[$entry] -NoNewline -Encoding utf8
+    [IO.File]::WriteAllText($file, $Files[$entry])
   }
 }
 
@@ -232,7 +223,7 @@ try {
   $script:canonicalTranslationFiles = @{}
   $script:canonicalTranslationFiles[$translationEntry] = $mainFiles[$translationEntry]
   $script:canonicalTranslationFiles[$translationManifestEntry] = $translationManifestText
-  Set-Content -LiteralPath $translationManifestPath -Value $translationManifestText -NoNewline -Encoding utf8
+  [IO.File]::WriteAllText($translationManifestPath, $translationManifestText)
   $expectedTranslationPackageLock = Join-Path $tempRoot 'translation-package-lock.json'
   $translationDescriptors = @(
     $translationManifest.directions.en.graphs.encoder,
@@ -300,8 +291,7 @@ try {
       }
     }
   }
-  Set-Content -LiteralPath $expectedTranslationPackageLock `
-    -Value ($translationLock | ConvertTo-Json -Depth 32) -NoNewline -Encoding utf8
+  [IO.File]::WriteAllText($expectedTranslationPackageLock, ($translationLock | ConvertTo-Json -Depth 32))
   New-HapFixture $mainHap $mainFiles
   New-HapFixture $testHap $testFiles
   $verifiedOutput = & $guard -MainHapPath $mainHap -OhosTestHapPath $testHap `
@@ -318,22 +308,19 @@ try {
   $tamperedTranslationFiles = @{}
   foreach ($entry in $mainFiles.Keys) { $tamperedTranslationFiles[$entry] = $mainFiles[$entry] }
   $tamperedTranslationFiles[$translationEntry] = 'tampered-archive'
-  Set-Content -LiteralPath $translationArchivePath -Value 'tampered-archive' -NoNewline -Encoding utf8
+  [IO.File]::WriteAllText($translationArchivePath, 'tampered-archive')
   $tamperedTranslationManifest = $translationManifestText | ConvertFrom-Json
   $tamperedTranslationManifest.archive.size = (Get-Item -LiteralPath $translationArchivePath).Length
   $tamperedTranslationManifest.archive.sha256 = `
     (Get-FileHash -LiteralPath $translationArchivePath -Algorithm SHA256).Hash.ToLowerInvariant()
   $tamperedTranslationManifestText = $tamperedTranslationManifest | ConvertTo-Json -Depth 32 -Compress
   $tamperedTranslationFiles[$translationManifestEntry] = $tamperedTranslationManifestText
-  Set-Content -LiteralPath $translationManifestPath `
-    -Value $tamperedTranslationManifestText -NoNewline -Encoding utf8
+  [IO.File]::WriteAllText($translationManifestPath, $tamperedTranslationManifestText)
   New-HapFixture $tamperedTranslationHap $tamperedTranslationFiles
   Assert-GuardRejects 'consistent manifest and archive translation package tamper' `
     $tamperedTranslationHap $testHap 'differs from external package lock'
-  Set-Content -LiteralPath $translationArchivePath `
-    -Value $mainFiles[$translationEntry] -NoNewline -Encoding utf8
-  Set-Content -LiteralPath $translationManifestPath `
-    -Value $translationManifestText -NoNewline -Encoding utf8
+  [IO.File]::WriteAllText($translationArchivePath, $mainFiles[$translationEntry])
+  [IO.File]::WriteAllText($translationManifestPath, $translationManifestText)
 
   $tamperedModelHap = Join-Path $tempRoot 'tampered-model.hap'
   $tamperedModelFiles = New-FileMap $mainEntries

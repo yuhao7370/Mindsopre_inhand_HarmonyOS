@@ -22,3 +22,11 @@ entry/src/main/resources/rawfile/model/movenet_singlepose_lightning_float16_v4.m
 model_sources/posenet/*.tflite -text -diff
 entry/src/main/resources/rawfile/posenet/*.jpg -text -diff
 entry/src/main/resources/rawfile/posenet/*.JPG -text -diff
+
+# Preserve the exact byte sequences expected by the model and package manifests.
+entry/src/main/resources/rawfile/model/LICENSE-Apache-2.0.txt text eol=crlf
+entry/src/main/resources/rawfile/models/ocr/ppocr_keys_v1.txt text eol=lf
+entry/src/main/resources/rawfile/labels/places365.txt text eol=lf
+model_sources/custom_model/package_*/*.json text eol=lf
+model_sources/custom_model/package_*/*.txt text eol=lf
+model_sources/custom_model/package_*/*.ttok text eol=lf

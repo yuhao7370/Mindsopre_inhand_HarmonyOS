@@ -3,7 +3,8 @@ param(
   [ValidateSet('arm64-v8a', 'x86_64')][string]$Abi = 'arm64-v8a',
   [string]$DevEcoSdkRoot = '',
   [string]$CacheRoot = '',
-  [switch]$VerifyOnly
+  [switch]$VerifyOnly,
+  [string]$SourceArchive = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -210,8 +211,12 @@ if ($VerifyOnly) {
 if (-not $CacheRoot) { $CacheRoot = Join-Path $env:LOCALAPPDATA 'MindsporeInhand\xz-ohos-5.8.3' }
 $CacheRoot = [IO.Path]::GetFullPath($CacheRoot)
 [IO.Directory]::CreateDirectory($CacheRoot) | Out-Null
-$archivePath = Join-Path $CacheRoot 'xz-5.8.3.tar.xz'
-if (-not (Test-Path -LiteralPath $archivePath -PathType Leaf)) {
+$archivePath = if ($SourceArchive) {
+  (Resolve-Path -LiteralPath $SourceArchive).ProviderPath
+} else {
+  Join-Path $CacheRoot 'xz-5.8.3.tar.xz'
+}
+if (-not $SourceArchive -and -not (Test-Path -LiteralPath $archivePath -PathType Leaf)) {
   $partialPath = "$archivePath.partial"
   try {
     Invoke-WebRequest -UseBasicParsing -Uri $sourceUrl -OutFile $partialPath

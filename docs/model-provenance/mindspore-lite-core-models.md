@@ -6,7 +6,11 @@ These assets are committed to a private repository for reproducible local
 learning and development. This record does not claim production suitability,
 model quality, commercial permission, or verified HarmonyOS device behavior.
 
-## Fixed assets
+## Original assets
+
+The table records the original import. For current model names, versions,
+and conversion details, see the [packaged notice](../../Mindspore_inhand_HarmonyOS/entry/src/main/resources/rawfile/model/NOTICE.md).
+The build uses the hashes in [the model verifier](../../Mindspore_inhand_HarmonyOS/scripts/ensure-mindspore-models.ps1).
 
 | File | Purpose | Bytes | SHA-256 | Official source |
 | --- | --- | ---: | --- | --- |
@@ -27,17 +31,15 @@ with `Copyright 2025 Huawei Device Co., Ltd.` and no additional NOTICE file.
 The complete Apache-2.0 text is stored beside the models as
 `LICENSE-Apache-2.0.txt`; the packaged summary is `NOTICE.md`.
 
-## Reproducible build boundary
+## Current build checks
 
-The five stable `.ms` files are ordinary tracked Git binaries with exact byte
-and SHA-256 contracts. `ensure-mindspore-models.ps1` only runs verifiers, so a
-clean normal build verifies repository assets without networking. The four
-`download-*-model*.ps1` scripts remain explicit manual recovery tools only.
-They validate a request-private same-directory partial before atomic
-publication and preserve the previous stable file on failure.
+Run `scripts/ensure-mindspore-models.ps1` from the HarmonyOS project to check
+the bundled model files, source hashes, labels, notices and test fixtures.
+The five `download-*.ps1` scripts are manual recovery tools. The build never
+invokes them.
 
-`check-core-model-assets.ps1` enforces the source contracts and
-`verify-ai-runtime-haps.ps1` binds the five models, `LICENSE-Apache-2.0.txt`,
-and `NOTICE.md` to their exact source bytes inside the main HAP. The test HAP
-continues to reject copied application models. These host checks do not prove
-inference accuracy, device performance, installation, signing, or launch.
+`scripts/build-hap.ps1` also runs the Python translation package verifier
+and checks the native libraries for both ABIs. After packaging,
+`scripts/verify-ai-runtime-haps.ps1` checks the payload against the source
+files. `scripts/build-ai-runtime-acceptance.ps1` adds ELF checks and builds
+the test HAP to verify that it excludes production models and native libraries.
