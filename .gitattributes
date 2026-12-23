@@ -1,3 +1,5 @@
+*.ets linguist-language=ArkTS linguist-detectable
+
 # These generated translation inputs are verified byte-for-byte.
 tools/translation/fixtures/prototype-package/** -text -diff
 tools/translation/licenses/translation-runtime-LICENSES.md -text -diff
